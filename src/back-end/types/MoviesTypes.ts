@@ -140,6 +140,18 @@ export type MovieRecord = {
   collected_at: string;
 };
 
+export type DashboardPopularMovie = Pick<
+  MovieRecord,
+  'title' | 'poster_path' | 'release_date' | 'popularity'
+>;
+
+export type DashboardTopRatedMovie = Pick<
+  MovieRecord,
+  'title' | 'poster_path' | 'release_date'
+> & {
+  vote_average: number;
+};
+
 export type GenresRepresentedWidgetData = {
   genre_count: number | null;
 };
@@ -169,6 +181,35 @@ export type MovieProfitabilityWidgetData = Pick<
 export type MostProfitableMovieWidgetData = MovieProfitabilityWidgetData;
 
 export type LeastProfitableMovieWidgetData = MovieProfitabilityWidgetData;
+
+export type DashboardSummary = {
+  catalog: {
+    movie_count: number;
+    average_rating: number | null;
+    average_duration_minutes: number | null;
+  };
+  movies: {
+    most_popular: DashboardPopularMovie | null;
+    top_rated: DashboardTopRatedMovie | null;
+  };
+  profitability: {
+    most: MostProfitableMovieWidgetData | null;
+    least: LeastProfitableMovieWidgetData | null;
+  };
+  genres: {
+    represented_count: number;
+    dominant: DominantGenreWidgetData | null;
+    best_simple_rating: BestRatedGenreWidgetData | null;
+    best_weighted_rating: BestWeightedRatedGenreWidgetData | null;
+  };
+  countries: {
+    most_represented: {
+      code: string;
+      name: string;
+      movie_count: number;
+    } | null;
+  };
+};
 
 // Type for movie data accepted when creating or updating a database record.
 export type MovieInput = Omit<MovieRecord, 'release_year' | 'collected_at'> & {

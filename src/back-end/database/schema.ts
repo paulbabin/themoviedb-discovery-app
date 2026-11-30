@@ -45,6 +45,12 @@ export function getDatabase(
     throw error;
   }
 
+  try {
+    migrateRevenueConstraint(database);
+  } catch (error) {
+    database.close();
+    throw error;
+  }
   return database;
 }
 
@@ -94,13 +100,76 @@ function initializeMoviesSchema(database: DatabaseSync): void {
       -- The budget of the movie
       budget INTEGER CHECK(budget IS NULL OR budget > 0),
       -- The revenue of the movie
-      revenue INTEGER CHECK(revenue IS NULL OR revenue > 0),
+      revenue INTEGER CHECK(revenue IS NULL OR revenue >= 0),
       -- The timestamp when the movie data was collected
       collected_at TEXT NOT NULL
     );
     -- Create an index on the release_year column for faster queries by release year
     CREATE INDEX IF NOT EXISTS movies_release_year ON movies(release_year);
   `);
+}
+
+function migrateRevenueConstraint(database: DatabaseSync): void {
+  const moviesTable = database
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'movies'",
+    )
+    .get() as { sql: string } | undefined;
+
+  if (!moviesTable?.sql.includes('revenue IS NULL OR revenue > 0')) {
+    return;
+  }
+
+  database.exec('PRAGMA foreign_keys = OFF');
+  database.exec('BEGIN TRANSACTION');
+  try {
+    database.exec(`
+      CREATE TABLE movies_new (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        original_title TEXT NOT NULL,
+        original_language TEXT NOT NULL,
+        overview TEXT NOT NULL,
+        release_date TEXT,
+        release_year INTEGER GENERATED ALWAYS AS (CAST(strftime('%Y', release_date) AS INTEGER)) STORED,
+        popularity REAL,
+        vote_average REAL,
+        vote_count INTEGER,
+        poster_path TEXT,
+        backdrop_path TEXT,
+        runtime_minutes INTEGER CHECK(runtime_minutes IS NULL OR runtime_minutes > 0),
+        budget INTEGER CHECK(budget IS NULL OR budget > 0),
+        revenue INTEGER CHECK(revenue IS NULL OR revenue >= 0),
+        collected_at TEXT NOT NULL
+      );
+      INSERT INTO movies_new (
+        id, title, original_title, original_language, overview, release_date,
+        popularity, vote_average, vote_count, poster_path, backdrop_path,
+        runtime_minutes, budget, revenue, collected_at
+      )
+      SELECT
+        id, title, original_title, original_language, overview, release_date,
+        popularity, vote_average, vote_count, poster_path, backdrop_path,
+        runtime_minutes, budget, revenue, collected_at
+      FROM movies;
+      DROP TABLE movies;
+      ALTER TABLE movies_new RENAME TO movies;
+      CREATE INDEX movies_release_year ON movies(release_year);
+    `);
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  } finally {
+    database.exec('PRAGMA foreign_keys = ON');
+  }
+
+  const foreignKeyViolations = database
+    .prepare('PRAGMA foreign_key_check')
+    .all();
+  if (foreignKeyViolations.length > 0) {
+    throw new Error('Database migration caused foreign key violations');
+  }
 }
 
 /**

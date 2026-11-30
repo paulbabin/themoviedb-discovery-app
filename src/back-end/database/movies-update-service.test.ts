@@ -158,6 +158,27 @@ describe('movies update service', () => {
     expect(
       database.prepare('SELECT * FROM production_countries').all(),
     ).toEqual([{ movie_id: 1, country_code: 'US' }]);
+    expect(
+      database.prepare('SELECT budget, revenue FROM movies').get(),
+    ).toEqual({ budget: null, revenue: 0 });
+  });
+
+  it('stores negative revenue as unknown', async () => {
+    // Arrange: provide a response with an invalid negative revenue.
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        createResponse({ page: 1, results: [movieSummary] }),
+      )
+      .mockResolvedValueOnce(createResponse({ ...movieDetails, revenue: -1 }));
+
+    // Act
+    await updateMoviesFromApi(database, { fetcher });
+
+    // Assert
+    expect(
+      database.prepare('SELECT budget, revenue FROM movies').get(),
+    ).toEqual({ budget: 1000, revenue: null });
   });
 
   it('reports API failures explicitly', async () => {

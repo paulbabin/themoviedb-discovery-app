@@ -5,6 +5,67 @@ import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+function createLegacyDatabase(
+  databasePath: string,
+  options: {
+    nullableCollectedAt?: boolean;
+    invalidMovieRelation?: boolean;
+  } = {},
+): void {
+  const legacyDatabase = new DatabaseSync(databasePath);
+  const collectedAtConstraint = options.nullableCollectedAt ? '' : 'NOT NULL';
+  legacyDatabase.exec(`
+    PRAGMA foreign_keys = OFF;
+    CREATE TABLE movies (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      original_title TEXT NOT NULL,
+      original_language TEXT NOT NULL,
+      overview TEXT NOT NULL,
+      release_date TEXT,
+      release_year INTEGER GENERATED ALWAYS AS (CAST(strftime('%Y', release_date) AS INTEGER)) STORED,
+      popularity REAL,
+      vote_average REAL,
+      vote_count INTEGER,
+      poster_path TEXT,
+      backdrop_path TEXT,
+      runtime_minutes INTEGER CHECK(runtime_minutes IS NULL OR runtime_minutes > 0),
+      budget INTEGER CHECK(budget IS NULL OR budget > 0),
+      revenue INTEGER CHECK(revenue IS NULL OR revenue > 0),
+      collected_at TEXT ${collectedAtConstraint}
+    );
+    CREATE INDEX movies_release_year ON movies(release_year);
+    CREATE TABLE genres (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE movie_genres (
+      movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
+      genre_id INTEGER NOT NULL REFERENCES genres(id),
+      PRIMARY KEY (movie_id, genre_id)
+    );
+    CREATE INDEX movie_genres_genre_id ON movie_genres(genre_id);
+    CREATE TABLE countries (code TEXT PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE production_countries (
+      movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
+      country_code TEXT NOT NULL REFERENCES countries(code),
+      PRIMARY KEY (movie_id, country_code)
+    );
+    CREATE INDEX production_countries_country_code
+      ON production_countries(country_code);
+    INSERT INTO movies (
+      id, title, original_title, original_language, overview, collected_at
+    ) VALUES (
+      1, 'Existing movie', 'Existing movie', 'en', '',
+      ${options.nullableCollectedAt ? 'NULL' : "'2020-01-01'"}
+    );
+    INSERT INTO genres VALUES (18, 'Drama');
+    INSERT INTO movie_genres VALUES (
+      ${options.invalidMovieRelation ? '999' : '1'}, 18
+    );
+    INSERT INTO countries VALUES ('FR', 'France');
+    INSERT INTO production_countries VALUES (1, 'FR');
+  `);
+  legacyDatabase.close();
+}
+
 describe('schema.ts', () => {
   describe('getDatabase', () => {
     it('returns a DatabaseSync instance connected to the specified database', () => {
@@ -89,6 +150,89 @@ describe('schema.ts', () => {
         'movies',
         'production_countries',
       ]);
+      database.close();
+    });
+
+    it('migrates the revenue constraint and preserves existing movie relations', () => {
+      // Arrange: prepare a legacy database where zero revenue was rejected.
+      const directory = mkdtempSync(
+        join(tmpdir(), 'movies-revenue-migration-'),
+      );
+      const databasePath = join(directory, 'movies.sqlite');
+      createLegacyDatabase(databasePath);
+
+      // Act: open through the standard initializer to apply the migration.
+      const database = getDatabase(databasePath);
+
+      // Assert: movie data and foreign-key relationships survive, and zero can now be stored.
+      expect(database.prepare('SELECT title FROM movies').get()).toEqual({
+        title: 'Existing movie',
+      });
+      expect(database.prepare('SELECT * FROM movie_genres').all()).toEqual([
+        { movie_id: 1, genre_id: 18 },
+      ]);
+      expect(
+        database.prepare('SELECT * FROM production_countries').all(),
+      ).toEqual([{ movie_id: 1, country_code: 'FR' }]);
+      expect(
+        database
+          .prepare(
+            `INSERT INTO movies (
+              id, title, original_title, original_language, overview,
+              budget, revenue, collected_at
+            ) VALUES (2, 'No revenue', 'No revenue', 'en', '', 100, 0, '2026-01-01')`,
+          )
+          .run(),
+      ).toBeTruthy();
+      expect(database.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      database.close();
+    });
+
+    it('rolls back the migration when a legacy row violates the current schema', () => {
+      // Arrange: make a legacy row fail the new non-null collected_at constraint.
+      const directory = mkdtempSync(join(tmpdir(), 'movies-revenue-rollback-'));
+      const databasePath = join(directory, 'movies.sqlite');
+      createLegacyDatabase(databasePath, { nullableCollectedAt: true });
+
+      // Act and assert: migration errors are surfaced and the legacy table is restored.
+      expect(() => getDatabase(databasePath)).toThrow(
+        /NOT NULL constraint failed: movies_new.collected_at/,
+      );
+      const database = new DatabaseSync(databasePath);
+      expect(
+        database.prepare('SELECT title, collected_at FROM movies').get(),
+      ).toEqual({
+        title: 'Existing movie',
+        collected_at: null,
+      });
+      expect(
+        (
+          database
+            .prepare(
+              "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'movies'",
+            )
+            .get() as { sql: string }
+        ).sql,
+      ).toContain('revenue > 0');
+      database.close();
+    });
+
+    it('reports foreign key violations found after migration', () => {
+      // Arrange: store a relationship that did not satisfy foreign keys in the old database.
+      const directory = mkdtempSync(
+        join(tmpdir(), 'movies-revenue-foreign-key-'),
+      );
+      const databasePath = join(directory, 'movies.sqlite');
+      createLegacyDatabase(databasePath, { invalidMovieRelation: true });
+
+      // Act and assert
+      expect(() => getDatabase(databasePath)).toThrow(
+        'Database migration caused foreign key violations',
+      );
+      const database = new DatabaseSync(databasePath);
+      expect(database.prepare('PRAGMA foreign_key_check').all()).not.toEqual(
+        [],
+      );
       database.close();
     });
   });

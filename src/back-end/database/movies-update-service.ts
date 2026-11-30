@@ -58,7 +58,7 @@ function toMovieInput(movie: TmdbMovieDetails): MovieInput {
     backdrop_path: movie.backdrop_path,
     runtime_minutes: movie.runtime,
     budget: movie.budget > 0 ? movie.budget : null,
-    revenue: movie.revenue > 0 ? movie.revenue : null,
+    revenue: movie.revenue >= 0 ? movie.revenue : null,
   };
 }
 
