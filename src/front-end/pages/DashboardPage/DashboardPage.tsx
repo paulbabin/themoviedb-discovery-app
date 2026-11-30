@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Country } from '../../../back-end/types/Country';
-import type { Movie } from '../../../back-end/types/MoviesTypes';
+import type { DashboardSummary } from '../../../back-end/types/MoviesTypes';
 import AverageMovieDurationWidget from '../../components/AverageMovieDurationWidget/AverageMovieDurationWidget';
 import AverageMovieRatingWidget from '../../components/AverageMovieRatingWidget/AverageMovieRatingWidget';
 import BestRatedGenreWidget from '../../components/BestRatedGenreWidget/BestRatedGenreWidget';
@@ -24,147 +23,247 @@ type DashboardWidget = {
   content: ReactNode;
 };
 
-const demoMovie: Movie = {
-  id: 123,
-  title: 'The Highest Rated Movie',
-  original_title: 'The Highest Rated Movie',
-  original_language: 'en',
-  overview: 'Exemple de film pour illustrer les widgets du tableau de bord.',
-  popularity: 1036.49,
-  vote_average: 9.1,
-  vote_count: 2500,
-  release_date: '2024-05-10',
-  poster_path: '',
-  backdrop_path: null,
-  genre_ids: [18],
+type DashboardLoadState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; data: DashboardSummary };
+
+export type DashboardPageProps = {
+  loadDashboardSummary?: () => Promise<DashboardSummary>;
 };
 
-const exampleCountry: Country = {
-  code: 'US',
-  name: 'United States of America',
-};
+function requestDashboardSummary(): Promise<DashboardSummary> {
+  return fetch('/api/dashboard').then((response) => {
+    if (!response.ok) {
+      throw new Error(`Dashboard API returned ${response.status}`);
+    }
+    return response.json() as Promise<DashboardSummary>;
+  });
+}
 
-const widgets: DashboardWidget[] = [
-  {
-    id: 'movies-in-database',
-    category: 'catalog',
-    content: <MoviesInDatabaseWidget state="ready" count={42} />,
-  },
-  {
-    id: 'average-rating',
-    category: 'catalog',
-    content: (
-      <AverageMovieRatingWidget
-        state="ready"
-        averageRating={6.78}
-        calculation="simple"
-      />
-    ),
-  },
-  {
-    id: 'average-duration',
-    category: 'catalog',
-    content: <AverageMovieDurationWidget state="ready" averageMinutes={107} />,
-  },
-  {
-    id: 'most-popular-movie',
-    category: 'movies',
-    content: (
-      <MostPopularMovieWidget
-        status="ready"
-        movie={{
-          title: 'Example Movie',
-          poster_path: '',
-          release_date: '2024-05-10',
-          popularity: 1036.49,
-        }}
-      />
-    ),
-  },
-  {
-    id: 'top-rated-movie',
-    category: 'movies',
-    content: <TopRatedMovieWidget state="ready" movie={demoMovie} />,
-  },
-  {
-    id: 'most-profitable-movie',
-    category: 'movies',
-    content: (
-      <MostProfitableMovieWidget
-        state="ready"
-        movie={{
-          title: 'The Example',
-          release_year: 2024,
-          poster_path: null,
-          roi_percentage: 69667.36,
-        }}
-      />
-    ),
-  },
-  {
-    id: 'least-profitable-movie',
-    category: 'movies',
-    content: (
-      <LeastProfitableMovieWidget
-        state="ready"
-        movie={{
-          title: 'The Example',
-          release_year: 2024,
-          poster_path: null,
-          roi_percentage: -100,
-        }}
-      />
-    ),
-  },
-  {
-    id: 'genres-represented',
-    category: 'genres',
-    content: (
-      <GenresRepresentedWidget state="ready" data={{ genre_count: 19 }} />
-    ),
-  },
-  {
-    id: 'dominant-genre',
-    category: 'genres',
-    content: (
-      <DominantGenreWidget
-        state="ready"
-        data={{ genre_name: 'Drame', movie_count: 322 }}
-      />
-    ),
-  },
-  {
-    id: 'best-rated-genre',
-    category: 'genres',
-    content: (
-      <BestRatedGenreWidget
-        state="ready"
-        data={{ genre_name: 'Animation', average_simple_rating: 7.41 }}
-      />
-    ),
-  },
-  {
-    id: 'best-weighted-rated-genre',
-    category: 'genres',
-    content: (
-      <BestWeightedRatedGenreWidget
-        state="ready"
-        data={{ genre_name: 'Animation', average_weighted_rating: 7.68 }}
-      />
-    ),
-  },
-  {
-    id: 'most-represented-country',
-    category: 'countries',
-    content: (
-      <MostRepresentedCountryWidget
-        state="ready"
-        country={exampleCountry}
-        movieCount={725}
-      />
-    ),
-  },
-];
+function createStateWidgets(state: 'loading' | 'error'): DashboardWidget[] {
+  const movieStatus = state === 'loading' ? 'loading' : 'error';
+
+  return [
+    {
+      id: 'movies-in-database',
+      category: 'catalog',
+      content: <MoviesInDatabaseWidget state={movieStatus} />,
+    },
+    {
+      id: 'average-rating',
+      category: 'catalog',
+      content: <AverageMovieRatingWidget state={state} />,
+    },
+    {
+      id: 'average-duration',
+      category: 'catalog',
+      content: <AverageMovieDurationWidget state={state} />,
+    },
+    {
+      id: 'most-popular-movie',
+      category: 'movies',
+      content: <MostPopularMovieWidget status={movieStatus} />,
+    },
+    {
+      id: 'top-rated-movie',
+      category: 'movies',
+      content: <TopRatedMovieWidget state={state} />,
+    },
+    {
+      id: 'most-profitable-movie',
+      category: 'movies',
+      content: <MostProfitableMovieWidget state={state} />,
+    },
+    {
+      id: 'least-profitable-movie',
+      category: 'movies',
+      content: <LeastProfitableMovieWidget state={state} />,
+    },
+    {
+      id: 'genres-represented',
+      category: 'genres',
+      content: <GenresRepresentedWidget state={state} />,
+    },
+    {
+      id: 'dominant-genre',
+      category: 'genres',
+      content: <DominantGenreWidget state={state} />,
+    },
+    {
+      id: 'best-rated-genre',
+      category: 'genres',
+      content: <BestRatedGenreWidget state={state} />,
+    },
+    {
+      id: 'best-weighted-rated-genre',
+      category: 'genres',
+      content: <BestWeightedRatedGenreWidget state={state} />,
+    },
+    {
+      id: 'most-represented-country',
+      category: 'countries',
+      content: <MostRepresentedCountryWidget state={state} />,
+    },
+  ];
+}
+
+function createReadyWidgets(data: DashboardSummary): DashboardWidget[] {
+  return [
+    {
+      id: 'movies-in-database',
+      category: 'catalog',
+      content:
+        data.catalog.movie_count === 0 ? (
+          <MoviesInDatabaseWidget state="empty" />
+        ) : (
+          <MoviesInDatabaseWidget
+            state="ready"
+            count={data.catalog.movie_count}
+          />
+        ),
+    },
+    {
+      id: 'average-rating',
+      category: 'catalog',
+      content:
+        data.catalog.average_rating === null ? (
+          <AverageMovieRatingWidget state="empty" />
+        ) : (
+          <AverageMovieRatingWidget
+            state="ready"
+            averageRating={data.catalog.average_rating}
+            calculation="simple"
+          />
+        ),
+    },
+    {
+      id: 'average-duration',
+      category: 'catalog',
+      content:
+        data.catalog.average_duration_minutes === null ? (
+          <AverageMovieDurationWidget state="empty" />
+        ) : (
+          <AverageMovieDurationWidget
+            state="ready"
+            averageMinutes={data.catalog.average_duration_minutes}
+          />
+        ),
+    },
+    {
+      id: 'most-popular-movie',
+      category: 'movies',
+      content:
+        data.movies.most_popular === null ? (
+          <MostPopularMovieWidget status="empty" />
+        ) : (
+          <MostPopularMovieWidget
+            status="ready"
+            movie={data.movies.most_popular}
+          />
+        ),
+    },
+    {
+      id: 'top-rated-movie',
+      category: 'movies',
+      content:
+        data.movies.top_rated === null ? (
+          <TopRatedMovieWidget state="empty" />
+        ) : (
+          <TopRatedMovieWidget state="ready" movie={data.movies.top_rated} />
+        ),
+    },
+    {
+      id: 'most-profitable-movie',
+      category: 'movies',
+      content:
+        data.profitability.most === null ? (
+          <MostProfitableMovieWidget state="empty" />
+        ) : (
+          <MostProfitableMovieWidget
+            state="ready"
+            movie={data.profitability.most}
+          />
+        ),
+    },
+    {
+      id: 'least-profitable-movie',
+      category: 'movies',
+      content:
+        data.profitability.least === null ? (
+          <LeastProfitableMovieWidget state="empty" />
+        ) : (
+          <LeastProfitableMovieWidget
+            state="ready"
+            movie={data.profitability.least}
+          />
+        ),
+    },
+    {
+      id: 'genres-represented',
+      category: 'genres',
+      content: (
+        <GenresRepresentedWidget
+          state="ready"
+          data={{ genre_count: data.genres.represented_count }}
+        />
+      ),
+    },
+    {
+      id: 'dominant-genre',
+      category: 'genres',
+      content:
+        data.genres.dominant === null ? (
+          <DominantGenreWidget state="empty" />
+        ) : (
+          <DominantGenreWidget state="ready" data={data.genres.dominant} />
+        ),
+    },
+    {
+      id: 'best-rated-genre',
+      category: 'genres',
+      content:
+        data.genres.best_simple_rating === null ? (
+          <BestRatedGenreWidget state="empty" />
+        ) : (
+          <BestRatedGenreWidget
+            state="ready"
+            data={data.genres.best_simple_rating}
+          />
+        ),
+    },
+    {
+      id: 'best-weighted-rated-genre',
+      category: 'genres',
+      content:
+        data.genres.best_weighted_rating === null ? (
+          <BestWeightedRatedGenreWidget state="empty" />
+        ) : (
+          <BestWeightedRatedGenreWidget
+            state="ready"
+            data={data.genres.best_weighted_rating}
+          />
+        ),
+    },
+    {
+      id: 'most-represented-country',
+      category: 'countries',
+      content:
+        data.countries.most_represented === null ? (
+          <MostRepresentedCountryWidget state="empty" />
+        ) : (
+          <MostRepresentedCountryWidget
+            state="ready"
+            country={{
+              code: data.countries.most_represented.code,
+              name: data.countries.most_represented.name,
+            }}
+            movieCount={data.countries.most_represented.movie_count}
+          />
+        ),
+    },
+  ];
+}
 
 const categories: { id: DashboardCategory; label: string }[] = [
   { id: 'all', label: 'Tous' },
@@ -174,9 +273,38 @@ const categories: { id: DashboardCategory; label: string }[] = [
   { id: 'countries', label: 'Pays' },
 ];
 
-export default function DashboardPage() {
+export default function DashboardPage({
+  loadDashboardSummary = requestDashboardSummary,
+}: DashboardPageProps = {}) {
   const [selectedCategory, setSelectedCategory] =
     useState<DashboardCategory>('all');
+  const [loadState, setLoadState] = useState<DashboardLoadState>({
+    status: 'loading',
+  });
+
+  useEffect(() => {
+    let active = true;
+
+    loadDashboardSummary()
+      .then((data) => {
+        if (active) setLoadState({ status: 'ready', data });
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          console.error('Error loading dashboard data:', error);
+          setLoadState({ status: 'error' });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadDashboardSummary]);
+
+  const widgets =
+    loadState.status === 'ready'
+      ? createReadyWidgets(loadState.data)
+      : createStateWidgets(loadState.status);
   const visibleWidgets =
     selectedCategory === 'all'
       ? widgets
@@ -190,10 +318,6 @@ export default function DashboardPage() {
           Retrouvez les indicateurs du catalogue, des films, de leurs genres et
           de leurs pays de production.
         </h2>
-        <p className="dashboard-page__notice" role="note">
-          Données d’exemple pour la démonstration — elles ne proviennent pas du
-          catalogue réel.
-        </p>
       </header>
 
       <section

@@ -72,9 +72,31 @@ dashboard disponibles sont :
 - `Dashboard/BestWeightedRatedGenreWidget`, qui montre le genre ayant la
   meilleure note pondérée et ses états.
 
-La page du tableau de bord utilise pour le moment des données d'exemple,
-explicitement signalées dans l'interface. Les widgets ne sont pas encore
-alimentés par une API d'agrégats du catalogue.
+Dans l'application, la page du tableau de bord charge les agrégats depuis
+`GET /api/dashboard`, qui les calcule à partir de `data/movies.sqlite`. La story
+`Dashboard/DashboardPage` utilise un jeu d'exemple afin de rester visualisable
+sans serveur ni base SQLite.
+
+La base SQLite n'est pas remplie automatiquement par `npm run dev`. Pour
+alimenter le dashboard, configurez `TMDB_ACCESS_TOKEN` puis exécutez la commande
+`update-movies` décrite plus bas. Cette commande synchronise une page par
+exécution ; relancez-la avec `--page` pour charger d'autres pages.
+
+L'API retourne les douze indicateurs dans un seul instantané de lecture SQLite.
+Les notes valides ont une moyenne TMDB strictement supérieure à zéro et au plus
+égale à 10, ainsi qu'au moins un vote ; les films sans durée positive ne
+contribuent pas à la durée moyenne. Le nombre de genres est un décompte de
+genres distincts associés à au moins un film, et les effectifs par genre/pays
+comptent les films distincts associés. Les moyennes par genre sont des moyennes
+simples des notes valides. La meilleure note pondérée applique la formule et le
+poids de référence documentés ci-dessous. Le ROI applique la formule validée
+ci-dessous ; un budget supérieur à zéro et des recettes connues (y compris
+zéro) sont nécessaires. Les valeurs inconnues restent `null` et sont présentées
+dans l'état vide approprié, jamais comme zéro.
+
+Les anciennes bases sont migrées automatiquement lors de leur ouverture afin
+d'autoriser l'enregistrement de recettes égales à zéro tout en conservant les
+films et leurs associations.
 
 ### Contrat du widget « Genres représentés »
 
@@ -140,16 +162,16 @@ valide affichée `0,00 %`. Les états `loading`, `empty` (aucun film éligible) 
 `error` sont fournis explicitement. Les deux widgets appliquent le même
 formatage et conservent le signe d'un ROI négatif.
 
-La règle métier validée pour le calcul en amont des deux widgets est :
+Le service SQLite applique cette règle métier validée pour calculer ces deux
+widgets :
 
 ```text
 ROI (%) = ((recettes - budget) / budget) × 100
 ```
 
 Un film est éligible uniquement si son budget est strictement supérieur à zéro
-et ses recettes sont supérieures ou égales à zéro. Un budget ou des recettes
-manquants rendent le film inéligible. La carte ne met pas en œuvre ces règles ;
-elles appartiennent à la future sélection/calcul des données.
+et ses recettes sont connues et supérieures ou égales à zéro. Les films sans
+budget ou recettes connus sont exclus.
 `loading`, `empty`, `error` et `ready`.
 
 - `Dashboard/TopRatedMovieWidget`, qui présente le film le mieux noté dans les
@@ -183,8 +205,8 @@ ROI (%) = ((recettes - budget) / budget) × 100
 
 Un film est éligible uniquement si son budget est strictement supérieur à zéro
 et ses recettes sont supérieures ou égales à zéro. Un budget ou des recettes
-manquants rendent le film inéligible. La carte ne met pas en œuvre ces règles ;
-elles appartiennent à la future sélection/calcul des données.
+manquants rendent le film inéligible. Le service d'agrégats SQLite calcule et
+classe les films avant de transmettre le candidat aux widgets.
 
 - `Dashboard/Genres représentés`, qui montre le total des genres distincts
   ainsi que les états zéro, valeur inconnue, chargement et erreur.
@@ -244,6 +266,27 @@ pays de production et tables de liaison SQLite.
 Les options `language`, `page` et `region` permettent de contrôler la page TMDB
 à synchroniser. Le service renvoie les compteurs de films créés ou mis à jour,
 ainsi que le nombre de genres et de pays traités.
+
+Pour alimenter effectivement la base locale, exécutez cette commande après
+avoir configuré `TMDB_ACCESS_TOKEN` dans `.env` :
+
+```sh
+npx tsx src/back-end/backend-cli.ts update-movies
+```
+
+Par défaut, elle synchronise la première page des films populaires en français
+pour la France. Vous pouvez choisir une autre page, langue, région ou base :
+
+```sh
+npx tsx src/back-end/backend-cli.ts update-movies \
+  --page 2 --language fr-FR --region FR --path ./data/movies.sqlite
+```
+
+Chaque exécution traite uniquement la page demandée ; relancez-la avec d'autres
+numéros de page pour synchroniser d'autres pages. Elle crée ou met à jour les
+films, enregistre leurs affiches et synchronise leurs associations de genres et
+de pays. Le service propage les erreurs HTTP de TMDB et le CLI ferme la base
+même si la synchronisation échoue.
 
 ## Module de gestion des films
 

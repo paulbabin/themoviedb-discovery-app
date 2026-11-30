@@ -89,8 +89,16 @@ describe('movies update service', () => {
       }),
     );
     expect(
-      database.prepare('SELECT title, runtime_minutes FROM movies').all(),
-    ).toEqual([{ title: 'Movie', runtime_minutes: 120 }]);
+      database
+        .prepare('SELECT title, runtime_minutes, poster_path FROM movies')
+        .all(),
+    ).toEqual([
+      {
+        title: 'Movie',
+        runtime_minutes: 120,
+        poster_path: '/poster.jpg',
+      },
+    ]);
     expect(database.prepare('SELECT * FROM genres').all()).toEqual([
       { id: 18, name: 'Drama' },
     ]);
@@ -150,6 +158,27 @@ describe('movies update service', () => {
     expect(
       database.prepare('SELECT * FROM production_countries').all(),
     ).toEqual([{ movie_id: 1, country_code: 'US' }]);
+    expect(
+      database.prepare('SELECT budget, revenue FROM movies').get(),
+    ).toEqual({ budget: null, revenue: 0 });
+  });
+
+  it('stores negative revenue as unknown', async () => {
+    // Arrange: provide a response with an invalid negative revenue.
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        createResponse({ page: 1, results: [movieSummary] }),
+      )
+      .mockResolvedValueOnce(createResponse({ ...movieDetails, revenue: -1 }));
+
+    // Act
+    await updateMoviesFromApi(database, { fetcher });
+
+    // Assert
+    expect(
+      database.prepare('SELECT budget, revenue FROM movies').get(),
+    ).toEqual({ budget: 1000, revenue: null });
   });
 
   it('reports API failures explicitly', async () => {

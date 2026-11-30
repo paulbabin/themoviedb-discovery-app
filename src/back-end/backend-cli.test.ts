@@ -10,6 +10,7 @@ const {
   deleteUnusedCountriesMock,
   getDatabaseMock,
   readGenresCsvMock,
+  updateMoviesFromApiMock,
   upsertCountriesMock,
   upsertGenresMock,
 } = vi.hoisted(() => {
@@ -23,6 +24,13 @@ const {
       { id: 18, name: 'Drama' },
       { id: 28, name: 'Action' },
     ]),
+    updateMoviesFromApiMock: vi.fn(() =>
+      Promise.resolve({
+        movies: { created: 2, updated: 1 },
+        genres: 4,
+        countries: 3,
+      }),
+    ),
     upsertCountriesMock: vi.fn(() => 3),
     upsertGenresMock: vi.fn(() => 2),
   };
@@ -41,6 +49,9 @@ vi.mock('./database/genre-repository.ts', () => ({
   readGenresCsv: readGenresCsvMock,
   upsertGenres: upsertGenresMock,
   cleanUnusedGenres: cleanUnusedGenresMock,
+}));
+vi.mock('./database/movies-update-service.ts', () => ({
+  updateMoviesFromApi: updateMoviesFromApiMock,
 }));
 
 /**
@@ -61,6 +72,67 @@ describe('backend-cli.ts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+  });
+
+  describe('update-movies', () => {
+    it('updates the default database using the selected TMDB options', async () => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+      try {
+        await runCliWithArgs([
+          'update-movies',
+          '--language',
+          'fr-FR',
+          '--page',
+          '2',
+          '--region',
+          'FR',
+        ]);
+
+        expect(getDatabaseMock).toHaveBeenCalledWith(DEFAULT_DATABASE_PATH);
+        expect(updateMoviesFromApiMock).toHaveBeenCalledWith(
+          expect.objectContaining({ close: closeMock }),
+          { language: 'fr-FR', page: 2, region: 'FR' },
+        );
+        expect(closeMock).toHaveBeenCalledOnce();
+        expect(logSpy).toHaveBeenCalledWith(
+          `Updated movies: 2 created, 1 updated; 4 genre(s) and 3 country/countries synchronized in ${resolve(DEFAULT_DATABASE_PATH)}`,
+        );
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+
+    it('uses the selected database and closes it if synchronization fails', async () => {
+      updateMoviesFromApiMock.mockRejectedValueOnce(
+        new Error('TMDB API unavailable'),
+      );
+
+      await expect(
+        runCliWithArgs([
+          '--path',
+          './data/custom-movies.sqlite',
+          'update-movies',
+        ]),
+      ).rejects.toThrow('TMDB API unavailable');
+
+      expect(getDatabaseMock).toHaveBeenCalledWith(
+        './data/custom-movies.sqlite',
+      );
+      expect(closeMock).toHaveBeenCalledOnce();
+    });
+
+    it('rejects an invalid page before opening the database', async () => {
+      await expect(
+        runCliWithArgs(['update-movies', '--page', '0']),
+      ).rejects.toThrow('TMDB page must be a positive integer.');
+      await expect(
+        runCliWithArgs(['update-movies', '--page', 'not-a-number']),
+      ).rejects.toThrow('TMDB page must be a positive integer.');
+
+      expect(getDatabaseMock).not.toHaveBeenCalled();
+      expect(updateMoviesFromApiMock).not.toHaveBeenCalled();
+    });
   });
 
   describe('create-database', () => {
