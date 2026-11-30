@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Movie } from '../../../back-end/types/MoviesTypes';
+import type { DashboardTopRatedMovie } from '../../../back-end/types/MoviesTypes';
 import './TopRatedMovieWidget.css';
 
 export type TopRatedMovieWidgetProps =
@@ -15,7 +15,7 @@ export type TopRatedMovieWidgetProps =
     }
   | {
       state: 'ready';
-      movie: Movie;
+      movie: DashboardTopRatedMovie;
     };
 
 const defaultErrorMessage = 'Le film le mieux noté est indisponible.';
@@ -41,7 +41,10 @@ export default function TopRatedMovieWidget(props: TopRatedMovieWidgetProps) {
       },
       error: {
         label: 'Erreur',
-        message: props.message ?? defaultErrorMessage,
+        message:
+          props.state === 'error'
+            ? (props.message ?? defaultErrorMessage)
+            : defaultErrorMessage,
       },
     }[props.state];
 

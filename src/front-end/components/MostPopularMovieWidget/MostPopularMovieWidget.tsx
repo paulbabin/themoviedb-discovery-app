@@ -1,12 +1,7 @@
-import type { Movie } from '../../../back-end/types/MoviesTypes';
+import type { DashboardPopularMovie } from '../../../back-end/types/MoviesTypes';
 import './MostPopularMovieWidget.css';
 
-export type PopularMovieWidgetMovie = Pick<
-  Movie,
-  'title' | 'poster_path' | 'release_date'
-> & {
-  popularity: number | null;
-};
+export type PopularMovieWidgetMovie = DashboardPopularMovie;
 
 export type MostPopularMovieWidgetProps =
   | {
