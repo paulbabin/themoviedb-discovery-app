@@ -245,6 +245,27 @@ Les options `language`, `page` et `region` permettent de contrôler la page TMDB
 à synchroniser. Le service renvoie les compteurs de films créés ou mis à jour,
 ainsi que le nombre de genres et de pays traités.
 
+Pour alimenter effectivement la base locale, exécutez cette commande après
+avoir configuré `TMDB_ACCESS_TOKEN` dans `.env` :
+
+```sh
+npx tsx src/back-end/backend-cli.ts update-movies
+```
+
+Par défaut, elle synchronise la première page des films populaires en français
+pour la France. Vous pouvez choisir une autre page, langue, région ou base :
+
+```sh
+npx tsx src/back-end/backend-cli.ts update-movies \
+  --page 2 --language fr-FR --region FR --path ./data/movies.sqlite
+```
+
+Chaque exécution traite uniquement la page demandée ; relancez-la avec d'autres
+numéros de page pour synchroniser d'autres pages. Elle crée ou met à jour les
+films, enregistre leurs affiches et synchronise leurs associations de genres et
+de pays. Le service propage les erreurs HTTP de TMDB et le CLI ferme la base
+même si la synchronisation échoue.
+
 ## Module de gestion des films
 
 Le module [`movies-repository.ts`](./src/back-end/database/movies-repository.ts)
