@@ -18,9 +18,52 @@ import {
 const program = new Command().description('CLI for movie database operations');
 program.option('--path <path>', 'path to the SQLite database file');
 
+function validatePage(page: number | undefined): void {
+  if (page !== undefined && (!Number.isSafeInteger(page) || page < 1)) {
+    throw new Error('TMDB page must be a positive integer.');
+  }
+}
+
 function databasePath(localPath: string | undefined, command: Command): string {
   return localPath ?? command.parent?.opts().path ?? DEFAULT_DATABASE_PATH;
 }
+
+program
+  .command('update-movies')
+  .description('Update movies, genres, and countries from the TMDB API')
+  .option('-p, --path <path>', 'path to the SQLite database file')
+  .option('--language <language>', 'TMDB response language')
+  .option('--page <number>', 'TMDB popular movies page', Number)
+  .option('--region <region>', 'TMDB response region')
+  .action(
+    async (
+      options: {
+        path?: string;
+        language?: string;
+        page?: number;
+        region?: string;
+      },
+      command: Command,
+    ) => {
+      validatePage(options.page);
+      const resolvedPath = databasePath(options.path, command);
+      const database = getDatabase(resolvedPath);
+      try {
+        const { updateMoviesFromApi } =
+          await import('./database/movies-update-service.ts');
+        const result = await updateMoviesFromApi(database, {
+          language: options.language,
+          page: options.page,
+          region: options.region,
+        });
+        console.log(
+          `Updated movies: ${result.movies.created} created, ${result.movies.updated} updated; ${result.genres} genre(s) and ${result.countries} country/countries synchronized in ${resolve(resolvedPath)}`,
+        );
+      } finally {
+        database.close();
+      }
+    },
+  );
 
 program
   .command('create-database')
@@ -105,4 +148,4 @@ program
     }
   });
 
-program.parse();
+await program.parseAsync();
