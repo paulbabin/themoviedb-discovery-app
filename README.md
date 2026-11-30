@@ -59,7 +59,8 @@ npm run storybook
 Ouvrez ensuite [http://localhost:6006](http://localhost:6006). Les stories du
 dashboard disponibles sont :
 
-- `Dashboard/DashboardPage`, qui présente le tableau de bord sans widget ;
+- `Dashboard/DashboardPage`, qui présente les douze widgets intégrés et permet
+  de les filtrer par catégorie ;
 - `Dashboard/Future widget states`, qui permet de visualiser les états
   `loading`, `empty`, `error` et `ready` ;
 - `Dashboard/Genres représentés`, qui montre le total des genres distincts
@@ -70,6 +71,10 @@ dashboard disponibles sont :
   moyenne simple et ses états ;
 - `Dashboard/BestWeightedRatedGenreWidget`, qui montre le genre ayant la
   meilleure note pondérée et ses états.
+
+La page du tableau de bord utilise pour le moment des données d'exemple,
+explicitement signalées dans l'interface. Les widgets ne sont pas encore
+alimentés par une API d'agrégats du catalogue.
 
 ### Contrat du widget « Genres représentés »
 
