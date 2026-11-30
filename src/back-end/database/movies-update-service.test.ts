@@ -89,8 +89,16 @@ describe('movies update service', () => {
       }),
     );
     expect(
-      database.prepare('SELECT title, runtime_minutes FROM movies').all(),
-    ).toEqual([{ title: 'Movie', runtime_minutes: 120 }]);
+      database
+        .prepare('SELECT title, runtime_minutes, poster_path FROM movies')
+        .all(),
+    ).toEqual([
+      {
+        title: 'Movie',
+        runtime_minutes: 120,
+        poster_path: '/poster.jpg',
+      },
+    ]);
     expect(database.prepare('SELECT * FROM genres').all()).toEqual([
       { id: 18, name: 'Drama' },
     ]);
