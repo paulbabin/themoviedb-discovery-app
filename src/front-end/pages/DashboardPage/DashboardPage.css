@@ -1,0 +1,112 @@
+.dashboard-page {
+  width: min(1200px, calc(100% - 40px));
+}
+
+.dashboard-page__header {
+  margin-bottom: 32px;
+}
+
+.dashboard-page__notice {
+  display: inline-block;
+  margin: 16px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.dashboard-page__section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.dashboard-page__section-header h2 {
+  margin: 0;
+  color: var(--heading);
+  font-size: 1.5rem;
+}
+
+.dashboard-page__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dashboard-page__filters button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dashboard-page__filters button:hover,
+.dashboard-page__filters button:focus-visible {
+  border-color: var(--accent);
+}
+
+.dashboard-page__filters button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dashboard-page__filters button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.dashboard-page__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.dashboard-page__widget {
+  min-width: 0;
+}
+
+.dashboard-page__widget > article {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+@media (max-width: 600px) {
+  .dashboard-page {
+    width: min(100% - 32px, 1200px);
+    padding-top: 24px;
+  }
+
+  .dashboard-page__header {
+    margin-bottom: 24px;
+  }
+
+  .dashboard-page__notice {
+    border-radius: 12px;
+  }
+
+  .dashboard-page__section-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dashboard-page__filters button {
+    min-height: 44px;
+  }
+
+  .dashboard-page__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
